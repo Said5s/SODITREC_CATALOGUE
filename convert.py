@@ -2,7 +2,7 @@ import os
 from PIL import Image
 
 # أسماء المجلدات التي تحتوي على الصور
-folders = ['plomberie', 'echelle', 'fixations']
+folders = ['plomberie', 'echelle', 'fixations','nouveautes']
 quality_level = 80  # جودة ممتازة مع حجم صغير جداً
 
 for folder in folders:

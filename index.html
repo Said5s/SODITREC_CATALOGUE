@@ -273,13 +273,14 @@
             border-color: rgba(243, 156, 18, 0.4);
         }
 
+        /* قالب أزرق لقوالب الصور قبل ظهورها */
         .skeleton-card {
-            background: #ffffff;
+            background: linear-gradient(135deg, #d8ecfc 0%, #b8dbf8 100%);
             border-radius: 20px;
             padding: 14px;
             min-height: 260px;
-            border: 1px solid rgba(189, 224, 254, 0.5);
-            box-shadow: 0 6px 20px rgba(11, 60, 125, 0.04);
+            border: 1px solid rgba(11, 60, 125, 0.22);
+            box-shadow: 0 6px 20px rgba(11, 60, 125, 0.1);
             display: flex;
             justify-content: center;
             align-items: center;
@@ -290,12 +291,12 @@
             width: 100%;
             height: 240px;
             border-radius: 14px;
-            background: linear-gradient(90deg, #eef4fb 25%, #dbe9f7 50%, #eef4fb 75%);
+            background: linear-gradient(90deg, #b8dbf8 25%, #e3f2fd 50%, #b8dbf8 75%);
             background-size: 200% 100%;
-            animation: skeletonPulse 1.3s ease-in-out infinite;
+            animation: skeletonBluePulse 1.35s ease-in-out infinite;
         }
 
-        @keyframes skeletonPulse {
+        @keyframes skeletonBluePulse {
             0% { background-position: 200% 0; }
             100% { background-position: -200% 0; }
         }
@@ -891,12 +892,14 @@
         let currentCategory = 'nouveautes';
         let currentPage = 1;
 
-        function getItemsPerPageForSixRows() {
-            const columns = window.innerWidth <= 900 ? 2 : 4;
-            return columns * 6;
+        function getItemsPerPageForRows() {
+            if (window.innerWidth <= 900) {
+                return 2 * 8; // 8 أسطر في نسخة الهاتف (2 عمود × 8 أسطر = 16 صورة)
+            }
+            return 4 * 6; // 6 أسطر في نسخة الديسكتوب (4 أعمدة × 6 أسطر = 24 صورة)
         }
 
-        let itemsPerPage = getItemsPerPageForSixRows();
+        let itemsPerPage = getItemsPerPageForRows();
         let lastSubmitTime = 0;
 
         // ضع هنا رابط النشر الحقيقي لـ Google Apps Script المنتهي بـ /exec
@@ -922,7 +925,7 @@
             alertBox.style.display = 'none';
         }
 
-        function renderSkeletonPlaceholders(count = getItemsPerPageForSixRows()) {
+        function renderSkeletonPlaceholders(count = getItemsPerPageForRows()) {
             const container = document.getElementById('productsGrid');
             container.innerHTML = '';
             for (let i = 0; i < count; i++) {
@@ -999,7 +1002,7 @@
                 }
             }
 
-            renderSkeletonPlaceholders(getItemsPerPageForSixRows());
+            renderSkeletonPlaceholders(getItemsPerPageForRows());
             document.getElementById('paginationContainer').style.display = 'none';
 
             const nouveautesItems = await scanFolder('nouveautes', (partialList) => {
@@ -1052,7 +1055,7 @@
                 return;
             }
 
-            renderSkeletonPlaceholders(getItemsPerPageForSixRows());
+            renderSkeletonPlaceholders(getItemsPerPageForRows());
             document.getElementById('paginationContainer').style.display = 'none';
 
             const foundItems = await scanFolder(cat, (partialList) => {
@@ -1165,7 +1168,7 @@
         }
 
         function renderProducts() {
-            itemsPerPage = getItemsPerPageForSixRows();
+            itemsPerPage = getItemsPerPageForRows();
             const container = document.getElementById('productsGrid');
             container.innerHTML = '';
 
@@ -1198,7 +1201,7 @@
         }
 
         function updatePaginationControls() {
-            itemsPerPage = getItemsPerPageForSixRows();
+            itemsPerPage = getItemsPerPageForRows();
             const totalPages = Math.ceil(currentFilteredProducts.length / itemsPerPage) || 1;
             const pageSelect = document.getElementById('pageSelect');
             const totalPagesText = document.getElementById('totalPagesText');
@@ -1225,26 +1228,31 @@
         }
 
         function jumpToPage(targetPage) {
-            itemsPerPage = getItemsPerPageForSixRows();
+            itemsPerPage = getItemsPerPageForRows();
             const totalPages = Math.ceil(currentFilteredProducts.length / itemsPerPage) || 1;
             const parsed = parseInt(targetPage, 10);
             if (!isNaN(parsed) && parsed >= 1 && parsed <= totalPages) {
                 currentPage = parsed;
-                renderProducts();
-                document.getElementById('produits').scrollIntoView({ behavior: 'smooth' });
+                renderSkeletonPlaceholders(itemsPerPage);
+                setTimeout(() => {
+                    renderProducts();
+                    document.getElementById('produits').scrollIntoView({ behavior: 'smooth' });
+                }, 80);
             }
         }
 
         function changePage(direction) {
-            itemsPerPage = getItemsPerPageForSixRows();
+            itemsPerPage = getItemsPerPageForRows();
             const totalPages = Math.ceil(currentFilteredProducts.length / itemsPerPage);
-            currentPage += direction;
-            
-            if (currentPage < 1) currentPage = 1;
-            if (currentPage > totalPages) currentPage = totalPages;
+            const nextPage = currentPage + direction;
+            if (nextPage < 1 || nextPage > totalPages) return;
 
-            renderProducts();
-            document.getElementById('produits').scrollIntoView({ behavior: 'smooth' });
+            currentPage = nextPage;
+            renderSkeletonPlaceholders(itemsPerPage);
+            setTimeout(() => {
+                renderProducts();
+                document.getElementById('produits').scrollIntoView({ behavior: 'smooth' });
+            }, 80);
         }
 
         function openModal(imgSrc) {
@@ -1259,7 +1267,7 @@
         }
 
         window.addEventListener('resize', () => {
-            const nextPerPage = getItemsPerPageForSixRows();
+            const nextPerPage = getItemsPerPageForRows();
             if (nextPerPage !== itemsPerPage) {
                 itemsPerPage = nextPerPage;
                 currentPage = 1;

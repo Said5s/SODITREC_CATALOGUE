@@ -250,7 +250,7 @@
             border-radius: 2px;
         }
 
-        .products-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 24px; }
+        .products-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; }
         
         .product-card {
             background: linear-gradient(135deg, #ffffff 0%, #f7fbff 100%);
@@ -890,9 +890,16 @@
         let currentFilteredProducts = [];
         let currentCategory = 'nouveautes';
         let currentPage = 1;
-        const itemsPerPage = 16;
+
+        function getItemsPerPageForSixRows() {
+            const columns = window.innerWidth <= 900 ? 2 : 4;
+            return columns * 6;
+        }
+
+        let itemsPerPage = getItemsPerPageForSixRows();
         let lastSubmitTime = 0;
 
+        // ضع هنا رابط النشر الحقيقي لـ Google Apps Script المنتهي بـ /exec
         const GOOGLE_SHEET_URL = "https://script.google.com/macros/s/AKfycbzBPIFmB4lc-jzCrYmeBU5gk12up9k3FBNtStYE2oQ4cPQnrtsewjBodQpcIygNEElN/exec";
 
         function sanitizeText(value) {
@@ -915,7 +922,7 @@
             alertBox.style.display = 'none';
         }
 
-        function renderSkeletonPlaceholders(count = 8) {
+        function renderSkeletonPlaceholders(count = getItemsPerPageForSixRows()) {
             const container = document.getElementById('productsGrid');
             container.innerHTML = '';
             for (let i = 0; i < count; i++) {
@@ -949,7 +956,7 @@
             items.sort((a, b) => b - a);
 
             const foundItems = [];
-            const batchSize = 16;
+            const batchSize = 24;
             for (let idx = 0; idx < items.length; idx += batchSize) {
                 const batch = items.slice(idx, idx + batchSize);
                 const batchResults = await Promise.all(batch.map(async (item) => {
@@ -992,7 +999,8 @@
                 }
             }
 
-            renderSkeletonPlaceholders(8);
+            renderSkeletonPlaceholders(getItemsPerPageForSixRows());
+            document.getElementById('paginationContainer').style.display = 'none';
 
             const nouveautesItems = await scanFolder('nouveautes', (partialList) => {
                 if (currentCategory === 'nouveautes') {
@@ -1028,33 +1036,63 @@
             renderProducts();
         }
 
+        async function filterCategory(cat, titleText, element) {
+            if (!Object.prototype.hasOwnProperty.call(config, cat)) return;
+            document.querySelectorAll('.category-card').forEach(el => el.classList.remove('active'));
+            element.classList.add('active');
+
+            document.getElementById('currentCategoryTitle').textContent = sanitizeText(titleText);
+            currentCategory = cat;
+            currentPage = 1;
+
+            const existingForCat = allProducts.filter(p => p.category === cat);
+            if (existingForCat.length > 0) {
+                currentFilteredProducts = existingForCat.sort((a, b) => b.number - a.number);
+                renderProducts();
+                return;
+            }
+
+            renderSkeletonPlaceholders(getItemsPerPageForSixRows());
+            document.getElementById('paginationContainer').style.display = 'none';
+
+            const foundItems = await scanFolder(cat, (partialList) => {
+                if (currentCategory === cat) {
+                    currentFilteredProducts = [...partialList].sort((a, b) => b.number - a.number);
+                    renderProducts();
+                }
+            });
+
+            allProducts = allProducts.filter(p => p.category !== cat).concat(foundItems);
+            currentFilteredProducts = foundItems.sort((a, b) => b.number - a.number);
+            renderProducts();
+
+            try {
+                sessionStorage.setItem(CACHE_KEY, JSON.stringify(allProducts));
+            } catch (e) {}
+        }
+
         function sendLeadToSheet(payload) {
             if (!GOOGLE_SHEET_URL || !GOOGLE_SHEET_URL.startsWith("https://script.google.com/macros/s/") || GOOGLE_SHEET_URL.includes("YOUR_SCRIPT_ID")) {
+                console.warn("GOOGLE_SHEET_URL غير مضبوط برابط Apps Script الصحيح.");
                 return;
             }
 
             const params = new URLSearchParams();
-            params.append("Name", payload.name);
-            params.append("Phone", payload.phone);
-            params.append("Region", payload.region);
-            params.append("Date", payload.date);
-
-            const bodyString = params.toString();
-
-            if (navigator.sendBeacon) {
-                const blob = new Blob([bodyString], { type: "application/x-www-form-urlencoded;charset=UTF-8" });
-                const queued = navigator.sendBeacon(GOOGLE_SHEET_URL, blob);
-                if (queued) return;
-            }
+            params.append("Name", String(payload.name || ""));
+            params.append("Phone", String(payload.phone || ""));
+            params.append("Region", String(payload.region || ""));
+            params.append("Date", String(payload.date || ""));
 
             fetch(GOOGLE_SHEET_URL, {
                 method: "POST",
                 mode: "no-cors",
                 headers: {
-                    "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8"
+                    "Content-Type": "application/x-www-form-urlencoded"
                 },
-                body: bodyString
-            }).catch(() => {});
+                body: params.toString()
+            }).catch(err => {
+                console.error("فشل إرسال الطلب إلى Google Sheet:", err);
+            });
         }
 
         function handleLeadSubmit(event) {
@@ -1088,7 +1126,6 @@
                 return;
             }
 
-            const phone = "'" + rawPhone;
             const commercial = regionPhones[region];
 
             const resultBox = document.getElementById('commercialResult');
@@ -1105,7 +1142,7 @@
             resultBox.style.display = 'block';
             resultBox.scrollIntoView({ behavior: 'smooth' });
 
-            sendLeadToSheet({ name, phone, region, date });
+            sendLeadToSheet({ name, phone: rawPhone, region, date });
         }
 
         function toggleMobileMenu() {
@@ -1128,6 +1165,7 @@
         }
 
         function renderProducts() {
+            itemsPerPage = getItemsPerPageForSixRows();
             const container = document.getElementById('productsGrid');
             container.innerHTML = '';
 
@@ -1160,6 +1198,7 @@
         }
 
         function updatePaginationControls() {
+            itemsPerPage = getItemsPerPageForSixRows();
             const totalPages = Math.ceil(currentFilteredProducts.length / itemsPerPage) || 1;
             const pageSelect = document.getElementById('pageSelect');
             const totalPagesText = document.getElementById('totalPagesText');
@@ -1186,6 +1225,7 @@
         }
 
         function jumpToPage(targetPage) {
+            itemsPerPage = getItemsPerPageForSixRows();
             const totalPages = Math.ceil(currentFilteredProducts.length / itemsPerPage) || 1;
             const parsed = parseInt(targetPage, 10);
             if (!isNaN(parsed) && parsed >= 1 && parsed <= totalPages) {
@@ -1196,6 +1236,7 @@
         }
 
         function changePage(direction) {
+            itemsPerPage = getItemsPerPageForSixRows();
             const totalPages = Math.ceil(currentFilteredProducts.length / itemsPerPage);
             currentPage += direction;
             
@@ -1204,15 +1245,6 @@
 
             renderProducts();
             document.getElementById('produits').scrollIntoView({ behavior: 'smooth' });
-        }
-
-        function filterCategory(cat, titleText, element) {
-            if (!Object.prototype.hasOwnProperty.call(config, cat)) return;
-            document.querySelectorAll('.category-card').forEach(el => el.classList.remove('active'));
-            element.classList.add('active');
-
-            document.getElementById('currentCategoryTitle').textContent = sanitizeText(titleText);
-            applyFilter(cat);
         }
 
         function openModal(imgSrc) {
@@ -1225,6 +1257,15 @@
         function closeModal() {
             document.getElementById('imageModal').style.display = 'none';
         }
+
+        window.addEventListener('resize', () => {
+            const nextPerPage = getItemsPerPageForSixRows();
+            if (nextPerPage !== itemsPerPage) {
+                itemsPerPage = nextPerPage;
+                currentPage = 1;
+                renderProducts();
+            }
+        });
 
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') closeModal();
